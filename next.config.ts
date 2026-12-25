@@ -1,7 +1,32 @@
 import type { NextConfig } from "next";
 
+const locales = ["pt", "es", "en"];
+
+// Páginas de projeto do site anterior e o caso correspondente no portfólio novo
+const projects = {
+  "catalogo-de-produtos": "catalogo",
+  "frente-de-caixa": "frente-de-caixa",
+  "emissor-de-notas-fiscais": "emissor",
+};
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  // O portfólio é estático e fica em public/: uma página HTML por idioma
+  async rewrites() {
+    return {
+      beforeFiles: locales.map((l) => ({ source: `/${l}`, destination: `/${l}.html` })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
+  async redirects() {
+    return locales.flatMap((l) =>
+      Object.entries(projects).map(([from, to]) => ({
+        source: `/${l}/projetos/${from}`,
+        destination: `/${l}#${to}`,
+        permanent: false,
+      })),
+    );
+  },
 };
 
 export default nextConfig;
