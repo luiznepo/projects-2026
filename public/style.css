@@ -64,8 +64,11 @@ video.full{transform:none}
 
 /* Sobre */
 .about{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:clamp(28px,6vw,80px);align-items:center;padding-top:10px}
-.about figure{margin:0;border-radius:20px;overflow:hidden;background:#ff6b42;aspect-ratio:4/5}
-.about figure img{width:100%;height:100%;object-fit:cover;object-position:50% 0;transform:scale(1.1);transform-origin:50% 100%}
+.about figure{position:relative;margin:0;border-radius:20px;overflow:hidden;background:var(--deep);aspect-ratio:3/4}
+/* A foto nova (.on) aparece por cima da anterior (.was), que fica embaixo durante o fade */
+.about figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;visibility:hidden}
+.about figure .was{opacity:1;visibility:visible}
+.about figure .on{z-index:1;opacity:1;visibility:visible;transition:opacity 1.6s ease-in-out}
 .about p{margin-top:20px;max-width:36em}
 .links{list-style:none;padding:0;margin:32px 0 0;font:300 27px/1.2 var(--serif);letter-spacing:-.025em}
 .links a{display:inline-block;padding:8px 0 4px;text-underline-offset:7px;text-decoration-thickness:1px}

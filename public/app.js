@@ -77,6 +77,11 @@ const route=()=>{const {l,id:h}=read(),swap=l!==lang,y=scrollY,same=swap&&!first
   wire();
   if(!first||c)scrollTo({top:same?y:0,behavior:'instant'});
   if(c&&!first&&!same)$('#case').focus({preventScroll:true});first=false};
+// Fotos da página Sobre: cada uma fica 30 s, contados só enquanto a página está à vista
+const PHOTO=30,photos=$$('#fotos img');let shot=0,sec=0;
+const nextPhoto=()=>{photos.forEach(p=>p.classList.remove('was'));photos[shot].classList.replace('on','was');
+  shot=(shot+1)%photos.length;photos[shot].classList.add('on');sec=0};
+setInterval(()=>{if(on&&!document.hidden&&!$('#v-sobre').hidden&&++sec>=PHOTO)nextPhoto()},1000);
 addEventListener('hashchange',route);route();
 setTimeout(beat,700);setInterval(beat,BEAT);
 }
