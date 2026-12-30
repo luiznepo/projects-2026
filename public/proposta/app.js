@@ -11,11 +11,24 @@ const stamp=(ms,t)=>new Date(+ms||0).toLocaleString(t.lang,{day:'numeric',month:
 const cash=(n,d)=>(d.u==='BRL'?'R$ ':'US$ ')+(+n).toLocaleString(tx(d).lang,{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
 const num=v=>Math.max(0,Math.round((parseFloat(v)||0)*100)/100);
 
-/* Link: o conteúdo vai depois do #, então não passa por nenhum servidor */
+/* Link longo (reserva): o conteúdo inteiro vai depois do # */
 const pipe=async(bytes,s)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
 const pack=async o=>btoa(String.fromCharCode(...await pipe(new TextEncoder().encode(JSON.stringify(o)),new CompressionStream('deflate-raw')))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unpack=async s=>JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt()),new DecompressionStream('deflate-raw'))));
 const link=async d=>location.href.split('#')[0]+'#p='+await pack(d);
+/* Link curto: a proposta fica guardada cifrada no servidor. Os 16 caracteres depois do # são a chave e nunca saem do navegador */
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789',SHORT=/^#([A-HJ-NP-Za-km-z2-9]{16})$/;
+const newKey=()=>{let o='';while(o.length<16)for(const b of crypto.getRandomValues(new Uint8Array(24)))if(b<224&&o.length<16)o+=ABC[b%56];return o};
+const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
+const idOf=async s=>[...(await sha('id:'+s)).slice(0,16)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const aes=async s=>crypto.subtle.importKey('raw',await sha('key:'+s),'AES-GCM',false,['encrypt','decrypt']);
+const seal=async(s,o)=>{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(s),new TextEncoder().encode(await pack(o))));
+ return btoa(String.fromCharCode(...iv,...c)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const open=async(s,v)=>{const b=Uint8Array.from(atob(v.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt());
+ return unpack(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},await aes(s),b.slice(12))))};
+const api=async(s,body,own)=>fetch('/api/proposta/'+await idOf(s),body?{method:'POST',body,headers:own?{'x-chave':own}:{}}:{cache:'no-store'});
+const load=async s=>{const r=await api(s);if(!r.ok)throw r.status;const j=await r.json(),d=await open(s,j.d);if(j.k)d.k=await open(s,j.k);return d};
+const shortLink=s=>location.href.split('#')[0]+'#'+s;
 /* Código: impressão digital do texto completo da proposta, sem a assinatura do cliente */
 const code=async d=>{const{k,...r}=d,{ui,...txt}=tx(d);
  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([r,txt])));
@@ -115,7 +128,7 @@ ${hist.length?`<fieldset><legend>Geradas neste aparelho</legend><ul class="hist"
   if(b.id==='add'){S.cs.push({t:'',p:'',w:'',d:[]});services();paint();$(`#c${S.cs.length-1}-t`).focus()}
   if('del' in b.dataset){S.cs.splice(b.closest('.svc').dataset.c,1);services();paint()}
   if(b.id==='new'){S=fresh();builder();scrollTo(0,0)}
-  if(b.dataset.h){view(store.get('hist',[])[b.dataset.h].d,true)}};
+  if(b.dataset.h){const x=store.get('hist',[])[b.dataset.h];view(x.d,true,false,x.s)}};
  form.onsubmit=async e=>{e.preventDefault();const d=compact(S),it=items(d),bad=(m,s)=>{$('.err').textContent=m;s&&$(s)?.focus()};
   if(!d.c.e)return bad('Escreva o nome da empresa.','#f-c\\.e');
   if(!it.length)return bad('Marque pelo menos um serviço.','#on-diag');
@@ -126,24 +139,28 @@ ${hist.length?`<fieldset><legend>Geradas neste aparelho</legend><ul class="hist"
   if(d.pay==='x'&&!d.px)return bad('Escreva a condição de pagamento.','#f-px');
   if(!own.get())return bad('Faça a sua assinatura no quadro.');
   if(store.get('hist',[]).some(h=>h.d.n===d.n&&h.d.k))return bad('Já existe uma proposta assinada com este número. Troque o número.','#f-n');
-  d.dt=S.dt=iso();d.o={n:ME,t:Date.now(),s:own.get()};const cd=await code(d),h=store.get('hist',[]).filter(x=>x.d.n!==d.n);h.unshift({cd,d});store.set('hist',h);
-  const url=PREVIEW?'':await link(d),msg={pt:'Oi! Segue a proposta para você ler e assinar:',en:'Hi! Here is the proposal for you to read and sign:',es:'¡Hola! Aquí está la propuesta para que la leas y la firmes:'}[d.l];
-  $('#out').innerHTML=`<div class="out" role="status"><p><b>Proposta ${esc(d.n)} pronta.</b> ${PREVIEW?'Na versão publicada, aqui aparecem o link para o cliente e o botão do WhatsApp. Veja agora como o cliente assina.':'Envie o link. Ele abre a proposta com o quadro para o cliente assinar.'}</p><div class="row">${PREVIEW?'':`<a class="btn main" href="${esc(wa(msg+' '+url))}" target="_blank" rel="noopener">Enviar no WhatsApp</a><button type="button" id="cp">Copiar link</button>`}<button type="button" id="see" ${PREVIEW?'class="main"':''}>Ver como cliente</button></div></div>`;
-  $('#see').onclick=()=>view(d,true);if($('#cp'))$('#cp').onclick=ev=>copy(ev.target,url,'Link copiado');$('#out').scrollIntoView({block:'nearest'})};
+  d.dt=S.dt=iso();d.o={n:ME,t:Date.now(),s:own.get()};const cd=await code(d);let s='';
+  const main=$('form .main');main.disabled=true;
+  if(!PREVIEW&&store.get('own',''))try{const k=newKey();if((await api(k,await seal(k,d),store.get('own',''))).ok)s=k}catch{}
+  main.disabled=false;
+  const h=store.get('hist',[]).filter(x=>x.d.n!==d.n);h.unshift({cd,d,s});store.set('hist',h);
+  const url=PREVIEW?'':s?shortLink(s):await link(d),msg={pt:'Oi! Segue a proposta para você ler e assinar:',en:'Hi! Here is the proposal for you to read and sign:',es:'¡Hola! Aquí está la propuesta para que la leas y la firmes:'}[d.l];
+  $('#out').innerHTML=`<div class="out" role="status"><p><b>Proposta ${esc(d.n)} pronta.</b> ${PREVIEW?'Na versão publicada, aqui aparecem o link para o cliente e o botão do WhatsApp. Veja agora como o cliente assina.':'Envie o link. Ele abre a proposta com o quadro para o cliente assinar.'}${PREVIEW||s?'':store.get('own','')?' O link curto falhou agora, então este é o link longo. Ele funciona do mesmo jeito.':' Este aparelho ainda não foi ativado para links curtos, então este é o link longo.'}</p><div class="row">${PREVIEW?'':`<a class="btn main" href="${esc(wa(msg+' '+url))}" target="_blank" rel="noopener">Enviar no WhatsApp</a><button type="button" id="cp">Copiar link</button>`}<button type="button" id="see" ${PREVIEW?'class="main"':''}>Ver como cliente</button></div></div>`;
+  $('#see').onclick=()=>view(d,true,false,s);if($('#cp'))$('#cp').onclick=ev=>copy(ev.target,url,'Link copiado');$('#out').scrollIntoView({block:'nearest'})};
  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{$('.build').dataset.v=b.dataset.v;app.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));scrollTo(0,0)})}
 
 /* Tela do cliente e proposta assinada */
-async function view(d,mine,justSigned){
+async function view(d,mine,justSigned,s=''){
  const t=tx(d),u=t.ui,cd=await code(d),kept=store.get('ok-'+cd,null);if(!d.k&&kept){d={...d,k:kept};justSigned=true}
  const done=!!d.k,h=store.get('hist',[]),hit=h.find(x=>x.cd===cd);
  document.documentElement.lang=t.lang;document.title=`${t.doc} ${d.n}`;
  if(done&&hit&&!hit.d.k){hit.d=d;store.set('hist',h)}
  // A conferência só aparece no aparelho de quem gera propostas
  const check=done&&h.length&&!justSigned?`<p class="note" style="flex-basis:100%">${hit?'O código confere com a proposta gerada neste aparelho.':'Atenção: este código não está entre as propostas geradas neste aparelho. Compare com a original antes de aceitar.'}</p>`:'';
- const late=d.x&&d.x<iso(),url=done&&!PREVIEW?await link(d):'';
+ const late=d.x&&d.x<iso(),url=done&&!PREVIEW?s?shortLink(s):await link(d):'';
  app.innerHTML=`${PREVIEW?'<p class="ex">Prévia: é assim que o cliente vê.</p>':''}<div class="client"><div class="bar"><p>${done?`<b>${u.both}</b>`:`<b>${ME}</b> ${u.from} ${u.hello}`}</p><div class="row">${mine?'<button type="button" id="back">Voltar à montagem</button>':''}${done?(PREVIEW?'':`<button type="button" class="pdf">${u.pdf}</button>`):`<a class="btn" href="#sign" id="go">${u.go}</a>`}</div>${check}</div>
 ${paper(d,cd)}
-<section class="sign" id="sign">${done?`<h2>${u.done}</h2>${mine&&!justSigned?'':`<p>${u.last}</p>`}<div class="row">${PREVIEW?`<p class="note">Na versão publicada, o cliente toca em “${u.send}” para devolver a proposta assinada e pode salvar o PDF.</p>`:`${mine&&!justSigned?'':`<a class="btn main" href="${esc(wa(`${u.msg} ${d.n}: ${url}`,PHONE))}" target="_blank" rel="noopener">${u.send}</a>`}<button type="button" id="cp">${u.copy}</button><button type="button" class="pdf">${u.pdf}</button>`}${justSigned?`<button type="button" id="redo">${u.redo}</button>`:''}</div>`
+<section class="sign" id="sign">${done?`<h2>${u.done}</h2>${mine&&!justSigned?'':`<p>${s?u.saved:u.last}</p>`}<div class="row">${PREVIEW?`<p class="note">Na versão publicada, o cliente toca em “${u.send}” para devolver a proposta assinada e pode salvar o PDF.</p>`:`${mine&&!justSigned?'':`<a class="btn main" href="${esc(wa(`${u.msg} ${d.n}: ${url}`,PHONE))}" target="_blank" rel="noopener">${s?u.tell:u.send}</a>`}<button type="button" id="cp">${u.copy}</button><button type="button" class="pdf">${u.pdf}</button>`}${justSigned&&!s?`<button type="button" id="redo">${u.redo}</button>`:''}</div>`
  :late?`<h2>${u.h}</h2><p>${u.exp}</p><a class="btn main" href="${wa('',PHONE)}" target="_blank" rel="noopener">WhatsApp</a>`
  :`<h2>${u.h}</h2><label class="f">${u.nm}<input id="nm" autocomplete="name" value="${esc(d.c.n)}"></label>${padHTML(u.draw,u)}<label class="check"><input type="checkbox" id="ok"><span>${u.ok}</span></label><p class="err" role="alert"></p><div class="row"><button type="button" class="main" id="do">${u.btn}</button><a class="btn" href="${wa('',PHONE)}" target="_blank" rel="noopener">${u.talk}</a></div>`}</section></div>`;
  const on=(s,f)=>{const e=$(s);if(e)e.onclick=f};
@@ -153,14 +170,26 @@ ${paper(d,cd)}
  on('#redo',()=>{const{k,...r}=d;const g=store.get('hist',[]);for(const x of g)if(x.cd===cd)delete x.d.k;store.set('hist',g);store.set('ok-'+cd,null);view(r,mine).then(()=>$('#sign').scrollIntoView())});
  if($('#do')){const nm=$('#nm'),p=pad($('#sign'),()=>nm.value.trim());nm.oninput=()=>p.typed()&&p.draw();
   on('#do',async()=>{const n=nm.value.trim(),er=$('.err');er.textContent=n.length<3?u.e1:!p.get()?u.e2:!$('#ok').checked?u.e3:'';if(er.textContent)return;
-   const k={n,t:Date.now(),s:p.get()};store.set('ok-'+cd,k);await view({...d,k},mine,true);$('#sign').scrollIntoView({block:'center'})})}}
+   const k={n,t:Date.now(),s:p.get()};
+   if(s){$('#do').disabled=true;try{const r=await api(s,await seal(s,k));if(r.status===409)return view(await load(s),mine,false,s);if(!r.ok)s=''}catch{s=''}}
+   store.set('ok-'+cd,k);await view({...d,k},mine,true,s);$('#sign').scrollIntoView({block:'center'})})}}
+
+/* Atualiza a lista de quem gera: busca as assinaturas das propostas enviadas por link curto */
+async function sync(){const wait=store.get('hist',[]).filter(x=>x.s&&!x.d.k).slice(0,20);if(PREVIEW||!wait.length)return;
+ const got=(await Promise.all(wait.map(async x=>{try{const d=await load(x.s);return d.k&&[x.cd,d.k]}catch{}}))).filter(Boolean);if(!got.length)return;
+ const h=store.get('hist',[]);for(const[cd,k]of got){const x=h.find(x=>x.cd===cd);if(x)x.d.k=k}store.set('hist',h);
+ app.querySelectorAll('[data-h]').forEach(b=>{const x=h[b.dataset.h];if(x?.d.k)b.closest('li').querySelector('.note').textContent='Assinada pelas duas partes'})}
 
 async function start(){
  S={...fresh(),...store.get('draft',PREVIEW?EXAMPLE:{})};S.dt=iso();if(S.x&&S.x<S.dt)S.x=iso(15);
+ const on=/^#ativar-([a-z2-9]{20})$/.exec(location.hash),sh=SHORT.exec(location.hash);
+ if(on){store.set('own',on[1]);history.replaceState(null,'',location.pathname);builder();$('form>p').textContent='Links curtos ativados neste aparelho. Marque os serviços, confira o documento e envie para o cliente assinar.';return}
+ const fail=k=>{app.innerHTML=`<div class="client">${Object.values(T[VERSION]).map(x=>`<p style="margin-top:16px" lang="${x.lang}">${x.ui[k]}</p>`).join('')}</div>`};
+ if(sh){try{const d=await load(sh[1]);if(!T[d.v]?.[d.l]||!Array.isArray(d.s))throw 0;d.c||={};await view(d,store.get('hist',[]).length>0,false,sh[1])}catch(e){fail(e===404?'bad':'net')}return}
  const m=/^#p=([\w-]+)$/.exec(location.hash);
  if(m){try{const d=await unpack(m[1]);if(!d||!T[d.v]||!T[d.v][d.l]||!Array.isArray(d.s))throw 0;d.c||={};await view(d,store.get('hist',[]).length>0);return}
-  catch{const t=T[VERSION];app.innerHTML=`<div class="client">${Object.values(t).map(x=>`<p style="margin-top:16px" lang="${x.lang}">${x.ui.bad}</p>`).join('')}</div>`;return}}
- builder()}
-addEventListener('hashchange',()=>{if(/^#p=/.test(location.hash))start()});
+  catch{fail('bad');return}}
+ builder();sync()}
+addEventListener('hashchange',()=>{if(/^#p=|^#ativar-/.test(location.hash)||SHORT.test(location.hash))start()});
 start();
 }
