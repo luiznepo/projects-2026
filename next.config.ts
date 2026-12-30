@@ -16,14 +16,15 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         ...locales.map((l) => ({ source: `/${l}`, destination: `/${l}.html` })),
         { source: "/leads", destination: "/leads/index.html" },
+        { source: "/proposta", destination: "/proposta/index.html" },
       ],
       afterFiles: [],
       fallback: [],
     };
   },
-  // /leads não é listada: abre só para quem tem o link e fica fora dos buscadores
+  // /leads e /proposta não são listadas: abrem só para quem tem o link e ficam fora dos buscadores
   async headers() {
-    return ["/leads", "/leads/:path*"].map((source) => ({
+    return ["/leads", "/leads/:path*", "/proposta", "/proposta/:path*"].map((source) => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
     }));
