@@ -20,5 +20,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next|api|favicon.ico|.*\\..*).*)'],
+  // /leads tem endereço único, sem idioma no caminho
+  matcher: ['/((?!_next|api|leads$|favicon.ico|.*\\..*).*)'],
 }

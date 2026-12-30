@@ -13,10 +13,20 @@ const nextConfig: NextConfig = {
   // O portfólio é estático e fica em public/: uma página HTML por idioma
   async rewrites() {
     return {
-      beforeFiles: locales.map((l) => ({ source: `/${l}`, destination: `/${l}.html` })),
+      beforeFiles: [
+        ...locales.map((l) => ({ source: `/${l}`, destination: `/${l}.html` })),
+        { source: "/leads", destination: "/leads/index.html" },
+      ],
       afterFiles: [],
       fallback: [],
     };
+  },
+  // /leads não é listada: abre só para quem tem o link e fica fora dos buscadores
+  async headers() {
+    return ["/leads", "/leads/:path*"].map((source) => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
+    }));
   },
   async redirects() {
     return locales.flatMap((l) =>
