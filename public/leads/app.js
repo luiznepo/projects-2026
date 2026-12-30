@@ -83,7 +83,7 @@ const watch=()=>{io?.disconnect();if(view)return mark(CASE,true);io=new Intersec
 
 // Endereços: #pt (idioma), #process (seção), #rs-flooring e #rs-flooring-pt (case)
 const route=()=>{const h=location.hash.slice(1),m=h.match(/^(?:(rs-flooring)(?:-|$))?(en|pt|es)?$/),
-    l=m?.[2]||lang||'en',v=m?m[1]||'':h==='contact'?view:'',moved=v!==view,first=!lang,y=scrollY;
+    l=m?.[2]||lang||'pt',v=m?m[1]||'':h==='contact'?view:'',moved=v!==view,first=!lang,y=scrollY;
   if(l===lang&&!moved)return;
   lang=l;view=v;draw();
   const el=!m&&document.getElementById(h);
